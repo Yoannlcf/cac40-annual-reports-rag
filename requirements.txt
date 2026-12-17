@@ -1,0 +1,2 @@
+pymupdf==2.2
+duckdb==2.0.1

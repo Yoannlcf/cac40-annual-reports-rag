@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Data: the PDFs are large and copyrighted, we keep only the manifest
+data/raw/*
+!data/raw/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# Secrets (API keys, later)
+.env
+
+# macOS
+.DS_Store

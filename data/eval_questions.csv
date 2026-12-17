@@ -1,0 +1,11 @@
+question_id,doc_id,question,expected_answer,page_number,type
+q001,bnp_2025,Quel est le résultat net part du Groupe de BNP Paribas en 2025 ?,12 225 M€,196,figure
+q002,axa_2025,Qui est le directeur général du groupe AXA ?,Thomas Buberl,56,name
+q003,axa_2025,Qui a été nommé directeur général d'AXA France ?,Mathieu Godart,24,ambiguous
+q004,lvmh_2025,Quelle part des ventes totales de LVMH représente l'activité Vins et Spiritueux en 2025 ?,7 %,12,figure
+q005,lvmh_2025,Quelle est la part des champagnes et vins dans les ventes Vins et Spiritueux de LVMH en 2025 ?,58 %,12,ambiguous
+q006,safran_2025,De combien le chiffre d'affaires ajusté de Safran a-t-il progressé entre 2024 et 2025 ?,"14,7 %",71;5;16,figure
+q007,totalenergies_2025,Combien TotalEnergies a-t-il gagné en 2025 hors éléments exceptionnels ?,"15,6 G$ (résultat net ajusté part TotalEnergies)",51;7,figure
+q008,totalenergies_2025,Quelle est l'ambition climatique de long terme de TotalEnergies ?,"Atteindre la neutralité carbone (zéro émission nette) d'ici 2050, ensemble avec la société, sur les Scopes 1+2+3 à l'échelle mondiale",16,text
+q009,bnp_2025,Qui dirige BNP Paribas au quotidien ?,Jean-Laurent Bonnafé,42,name
+q010,lvmh_2025,Quel est le cours de bourse de LVMH au 1er décembre 2026 ?,NOT_IN_REPORTS,,none
