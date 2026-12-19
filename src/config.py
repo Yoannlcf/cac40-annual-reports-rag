@@ -30,3 +30,9 @@ EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "intfloat/multilingual-e
 LLM_MODEL = os.environ.get("RAG_LLM_MODEL", "claude-opus-5-5")
 LLM_EFFORT = os.environ.get("RAG_LLM_EFFORT", "low")  # extracting a fact needs little reasoning
 TOP_K_CHUNKS = 6  # how many chunks the model reads for each question
+
+# Re-ranking (session 7): a cross-encoder re-orders the best hybrid results.
+# MiniLM put a right page in the 6 chunks as often as the large BGE model
+# (24/26 questions vs 21 without re-ranking) and runs about 9x faster.
+# RAG_RERANK_MODEL=none turns re-ranking off.
+RERANK_MODEL = os.environ.get("RAG_RERANK_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")

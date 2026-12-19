@@ -1,7 +1,7 @@
 """Answer evaluation tests: the scoring rules and the cache, with a fake client (no cost)."""
 
-from src.evaluate_answers import (append_cache, ask, cost, is_correct, load_cache,
-                                  numbers, score, summarize)
+from src.evaluate_answers import (answers_path, append_cache, ask, cost, is_correct,
+                                  load_cache, numbers, score, summarize)
 from src.generate import Answer
 from tests.test_generate import FakeClient
 
@@ -76,3 +76,9 @@ def test_cache_round_trip(tmp_path):
     append_cache(path, {"question_id": "q001", "answer": "12 225 € é"})
     append_cache(path, {"question_id": "q002", "answer": "x"})
     assert set(load_cache(path)) == {"q001", "q002"}
+
+
+def test_each_setting_has_its_own_answers_file():
+    assert answers_path("m", "low").name == "m_low.jsonl"          # session 6 file name
+    assert answers_path("m", "low", "none").name == "m_low.jsonl"
+    assert answers_path("m", "low", "org/my-reranker").name == "m_low_my-reranker.jsonl"

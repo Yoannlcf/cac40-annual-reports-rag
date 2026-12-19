@@ -12,7 +12,7 @@ For every question of data/eval_questions.csv we run the full pipeline
   * cost     : tokens in and out, converted to dollars.
 
 Every API call costs money, so each answer is saved in
-data/answers/<model>_<effort>.jsonl and never asked again: running the
+data/answers/<model>_<effort>[_<reranker>].jsonl and never asked again: running the
 script a second time only re-scores. Use --fresh to ask everything again.
 
 Run:  python -m src.evaluate_answers
@@ -27,7 +27,7 @@ import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
-from src.config import DATA_DIR, EVAL_PATH, LLM_EFFORT, LLM_MODEL, TOP_K_CHUNKS
+from src.config import DATA_DIR, EVAL_PATH, LLM_EFFORT, LLM_MODEL, RERANK_MODEL, TOP_K_CHUNKS
 from src.generate import generate_answer
 
 ANSWERS_DIR = DATA_DIR / "answers"
@@ -162,8 +162,11 @@ def summarize(rows: list[dict]) -> dict:
 
 # ---------- cache on disk ----------
 
-def answers_path(model: str, effort: str) -> Path:
-    return ANSWERS_DIR / f"{model}_{effort}.jsonl"
+def answers_path(model: str, effort: str, reranker: str = "none") -> Path:
+    """One file per setting, so answers of different settings never mix.
+    Without re-ranking the name stays the one of session 6."""
+    tag = "" if reranker.lower() == "none" else "_" + reranker.split("/")[-1]
+    return ANSWERS_DIR / f"{model}_{effort}{tag}.jsonl"
 
 
 def load_cache(path: Path) -> dict[str, dict]:
@@ -184,7 +187,7 @@ def append_cache(path: Path, answer: dict) -> None:
 def main() -> int:
     fresh = "--fresh" in sys.argv
     questions = load_questions()
-    path = answers_path(LLM_MODEL, LLM_EFFORT)
+    path = answers_path(LLM_MODEL, LLM_EFFORT, RERANK_MODEL)
     if fresh and path.exists():
         path.unlink()
     cache = load_cache(path)
@@ -197,13 +200,15 @@ def main() -> int:
 
         from src.config import DB_PATH
         from src.embed import Embedder
+        from src.rerank import load_reranker
         from src.retrieve import ChunkRetriever
 
         load_dotenv()
         client = anthropic.Anthropic()
-        print(f"Asking {len(todo)} question(s) to {LLM_MODEL} (effort {LLM_EFFORT})...")
+        print(f"Asking {len(todo)} question(s) to {LLM_MODEL} (effort {LLM_EFFORT}, "
+              f"re-ranker {RERANK_MODEL})...")
         with duckdb.connect(str(DB_PATH), read_only=True) as con:
-            retriever = ChunkRetriever(con, Embedder())
+            retriever = ChunkRetriever(con, Embedder(), reranker=load_reranker())
             search = lambda text, doc_id: retriever.search(text, doc_id, k=TOP_K_CHUNKS)
             for q in todo:
                 answer = ask(q, search, client)
@@ -220,7 +225,8 @@ def main() -> int:
         print(f"{r['question_id']:5} {r['type']:10} {mark[r['refusal_ok']]:6} "
               f"{mark[r['correct']]:6} {mark[r['citation_ok']]:5} {a['answer'][:90]}")
 
-    print(f"\nModel {LLM_MODEL}, effort {LLM_EFFORT}, {len(rows)} questions")
+    print(f"\nModel {LLM_MODEL}, effort {LLM_EFFORT}, re-ranker {RERANK_MODEL}, {len(rows)} questions")
+    print(f"Answers file: {path.relative_to(DATA_DIR.parent)}")
     for name, (value, n) in summarize(rows).items():
         print(f"  {name:24} {'-' if value is None else f'{value:.2f}'}  (n={n})")
     tokens_in = sum(a["input_tokens"] for a in answers)

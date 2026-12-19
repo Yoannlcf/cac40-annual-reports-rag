@@ -83,10 +83,12 @@ def main() -> int:
     load_dotenv()
 
     from src.embed import Embedder
+    from src.rerank import load_reranker
     from src.retrieve import ChunkRetriever
 
     with duckdb.connect(str(DB_PATH), read_only=True) as con:
-        chunks = ChunkRetriever(con, Embedder()).search(question, doc_id, k=TOP_K_CHUNKS)
+        retriever = ChunkRetriever(con, Embedder(), reranker=load_reranker())
+        chunks = retriever.search(question, doc_id, k=TOP_K_CHUNKS)
     result = generate_answer(anthropic.Anthropic(), question, chunks)
 
     print(f"\nFound: {result['found']}")

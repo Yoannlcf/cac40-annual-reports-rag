@@ -2,7 +2,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 6 done: answer evaluation (correctness, citations, refusals, cost).
+**Status:** V1 in progress. Session 7 done: re-ranking (a second model re-orders the search results before the answer).
 
 ## The problem
 
@@ -28,7 +28,7 @@ PDF reports ──> page text ──> chunks ──> embeddings ──> DuckDB
                                                           │
 question ──> hybrid search (keywords + vectors) <─────────┘
                   │
-                  └──> top chunks ──> LLM ──> answer + citations
+                  └──> re-ranking ──> top chunks ──> LLM ──> answer + citations
 
 evaluation set ──> run questions ──> metrics (retrieval and answers)
 ```
@@ -43,9 +43,10 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Hybrid search: BM25 + embeddings, fused with Reciprocal Rank Fusion (RRF)
 - [x] Answer generation with citations
 - [x] Answer evaluation
-- [ ] Better retrieval for answering (measure the chunks the model receives, more chunks, reranking)
-- [ ] Streamlit interface
+- [x] Better retrieval for answering: re-ranking, measured on the chunks the model receives
+- [ ] **Next:** Streamlit interface
 - [ ] Tests in CI, Docker, online demo
+- [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
 
 ## Evaluation set
 
@@ -70,9 +71,29 @@ Measured on the 26 questions with an expected page, so one question weighs about
 
 Hybrid search puts a right page in the top 5 for 88% of the questions (best single method: 81%). For the very first result, `bm25_chunks` and `semantic_chunks` are slightly ahead. One question, q016, is missed by every method.
 
+## Re-ranking
+
+BM25 and embeddings score the question and each chunk separately. A cross-encoder reads the two together, which is more precise but too slow for the whole corpus. So `src/rerank.py` only re-orders the 30 best hybrid candidates, and the model receives the first 6.
+
+```bash
+python -m src.evaluate_context
+```
+
+This command measures what the model really receives. Context hit@k means that at least one of the first k **chunks** is on an expected page (the table above ranks pages instead). It makes no API call.
+
+| Search | hit@3 | hit@6 | hit@10 | hit@15 | MRR | s/question |
+|---|---|---|---|---|---|---|
+| hybrid | 0.77 | 0.81 | 0.92 | 0.96 | 0.72 | 0.1 |
+| +rerank_minilm | 0.85 | 0.92 | 0.96 | 0.96 | 0.81 | 2.2 |
+| +rerank_bge | 0.88 | 0.92 | 0.96 | 0.96 | 0.81 | 19.7 |
+
+Same 26 questions, timed on a laptop CPU. MiniLM (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) is the default: it has the same hit@6 as the much larger BGE (`BAAI/bge-reranker-v2-m3`) and runs about 9 times faster. `RAG_RERANK_MODEL=none` turns re-ranking off.
+
+**Limit:** a context hit means a right page, not a right chunk. For q007, the model receives a chunk of a right page that does not contain the answer, so hit@6 is slightly optimistic.
+
 ## Answer generation
 
-1. `src/retrieve.py` runs the hybrid search on chunks (BM25 + embeddings, fused with RRF) and returns the 6 best ones.
+1. `src/retrieve.py` runs the hybrid search on chunks (BM25 + embeddings, fused with RRF), re-ranks the 30 best and returns the first 6.
 2. `src/generate.py` sends them, numbered, to Claude Opus 5.5 (`claude-opus-5-5`, effort `low`). The model must answer from these extracts only.
 3. The reply is a structured output with three fields: `found`, `answer` and `cited_extracts`. The sources (company, page) come from the cited extracts.
 
@@ -97,27 +118,32 @@ The script runs the full pipeline on every question of the evaluation set and me
 - **Citation**: at least one cited page is an expected page.
 - **Cost**: tokens in and out, converted to dollars.
 
-Each answer is saved in `data/answers/<model>_<effort>.jsonl`, so running the script again only re-scores and makes no API call. `--fresh` asks everything again.
+Each answer is saved in `data/answers/<model>_<effort>[_<reranker>].jsonl`, one file per setting, so running the script again only re-scores and makes no API call. `--fresh` asks everything again.
 
 Results with Claude Opus 5.5, effort `low`, on the 29 questions:
 
-| Measure | Result |
-|---|---|
-| Answered when the answer is in the reports | 0.81 (21/26) |
-| Refused when it is not | 1.00 (3/3) |
-| Correct (figures, names, dates) | 0.74 (17/23) |
-| Correct (`text` questions, read one by one with AI assistance) | 2/3 |
-| Cites an expected page | 0.81 (21/26) |
-| Cost of the run | about $0.50 (about 100k input tokens) |
+| Measure | Session 6 (no re-ranking) | Session 7 (MiniLM) |
+|---|---|---|
+| Answered when the answer is in the reports | 0.81 (21/26) | 0.88 (23/26) |
+| Refused when it is not | 1.00 (3/3) | 1.00 (3/3) |
+| Correct (figures, names, dates) | 0.74 (17/23) | 0.87 (20/23) |
+| Correct (`text` questions, read one by one with AI assistance) | 2/3 | 3/3 |
+| Cites an expected page | 0.81 (21/26) | 0.92 (24/26) |
+| Cost of the run | about $0.50 | about $0.50 |
 
-**Where the 6 wrong answers come from**
+Re-ranking fixes 3 questions (q023, q026, q027) and breaks none. With a single run per setting on 26 questions, this is encouraging but still to be confirmed. Both answer files are in [`data/answers/`](data/answers/).
 
-- 5 are retrieval failures: no right page was among the 6 chunks given to the model (q007, q016, q022, q026, q027).
-- 1 is a chunking failure: the right page was found, but the sentence was in another chunk (q023).
+**Where the 3 wrong answers come from**
 
-None of the 6 invents a figure: the model says that the information is missing.
+All 3 are retrieval failures: the answer was not in the 6 chunks given to the model.
 
-`evaluate_retrieval` fuses the rankings by page, while the answering pipeline fuses them by chunk. The retrieval hit@5 (0.88) therefore overstates what the model receives: a right page is in its 6 chunks for 21 questions out of 26 (0.81).
+- q007: right page, wrong chunk. The useful chunk is 45th in the hybrid ranking, and the re-ranker reads only the first 30.
+- q016: the question and the report use different words ("mis de côté pour ses contentieux" vs "provisions pour litiges"), so the chunk is not among the candidates.
+- q022: the right chunk is 7th, just after the 6 that are sent.
+
+None of the 3 invents a figure: the model says that the information is missing.
+
+`evaluate_retrieval` fuses the rankings by page, while the answering pipeline fuses them by chunk. The retrieval hit@5 (0.88) therefore says little about what the model receives: without re-ranking, a right page is in its 6 chunks for only 21 questions out of 26 (0.81). `evaluate_context` measures this directly.
 
 ## Getting started
 
@@ -135,6 +161,7 @@ python -m src.chunk                           # cut the pages into chunks
 python -m src.embed                           # embed the chunks (first run downloads the model and takes ~20 min
                                               # on a laptop CPU, then only changed chunks are recomputed)
 python -m src.evaluate_retrieval              # hit@k and MRR on the evaluation set
+python -m src.evaluate_context                # context hit@k with and without re-ranking (first run downloads ~3 GB of models)
 python -m src.evaluate_answers                # answer quality (calls the API for answers not saved yet)
 python -m src.search_keyword "résultat net"   # naive keyword search
 python -m src.search_semantic "Qui dirige BNP Paribas ?" bnp_2025   # semantic search
@@ -147,12 +174,13 @@ Copy `.env.example` to `.env` and paste your key from [platform.claude.com](http
 
 A question costs about $0.02 with Claude Opus 5.5 (around 3,700 input tokens and 130 output tokens).
 
-Two environment variables change the model or the effort:
+Three environment variables change the model, the effort or the re-ranker:
 
 | Variable | Default | Example |
 |---|---|---|
 | `RAG_LLM_MODEL` | `claude-opus-5-5` | `claude-haiku-5-5` |
 | `RAG_LLM_EFFORT` | `low` | `medium` |
+| `RAG_RERANK_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | `none` |
 
 ## Project structure
 
@@ -161,7 +189,7 @@ Two environment variables change the model or the effort:
 ├── data/
 │   ├── reports.csv          # list of documents (manifest)
 │   ├── eval_questions.csv   # evaluation set: question, expected answer, PDF page
-│   ├── answers/             # saved model answers, one file per model and effort
+│   ├── answers/             # saved model answers, one file per model, effort and re-ranker
 │   └── raw/                 # the PDFs (not in git)
 ├── src/
 │   ├── config.py            # paths and settings
@@ -170,9 +198,11 @@ Two environment variables change the model or the effort:
 │   ├── bm25.py              # BM25 ranking, written from scratch
 │   ├── embed.py             # chunk -> 384-dim vector, stored in DuckDB FLOAT[384], incremental
 │   ├── hybrid.py            # merges both rankings (Reciprocal Rank Fusion)
-│   ├── retrieve.py          # hybrid search on chunks, returns the text to send to the model
+│   ├── retrieve.py          # hybrid search on chunks + re-ranking, returns the text to send to the model
+│   ├── rerank.py            # cross-encoder: reads question and chunk together
 │   ├── generate.py          # chunks -> Claude -> answer + sources
 │   ├── evaluate_retrieval.py # hit@k and MRR on data/eval_questions.csv
+│   ├── evaluate_context.py  # context hit@k: what the model really receives
 │   ├── evaluate_answers.py  # correctness, citations, refusals and cost of the answers
 │   ├── search_keyword.py    # naive keyword search (baseline)
 │   └── search_semantic.py   # semantic search (closest chunks by meaning)
@@ -183,6 +213,7 @@ Two environment variables change the model or the effort:
 │   ├── test_evaluate_answers.py # scoring rules and cache, offline
 │   ├── test_generate.py     # fake API client, offline
 │   ├── test_hybrid.py
+│   ├── test_rerank.py       # fake re-ranker, offline
 │   └── test_retrieval.py
 ├── .env.example             # template for the API key
 ├── pyproject.toml
