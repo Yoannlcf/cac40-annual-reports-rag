@@ -4,7 +4,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 9 in progress: tests in CI (GitHub Actions).
+**Status:** V1 in progress. Session 9 done: tests in CI (GitHub Actions).
 
 ## The problem
 
@@ -47,8 +47,8 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Answer evaluation
 - [x] Better retrieval for answering: re-ranking, measured on the chunks the model receives
 - [x] Streamlit interface
-- [ ] **Next:** Tests in CI
-- [ ] Docker, online demo
+- [x] Tests in CI
+- [ ] **Next:** Docker, online demo
 - [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
 
 ## Evaluation set
