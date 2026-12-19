@@ -1,21 +1,23 @@
 """Measure retrieval: does the search bring back the page of the answer?
 
 For every question of data/eval_questions.csv (except type "none"), we
-search the report of that question and look at the top k results:
+search the report of that question and look at the top k distinct pages:
 
   * hit@k (recall@k): is one of the expected pages in the top k?
   * MRR (mean reciprocal rank): 1 if the right page is 1st, 1/2 if 2nd,
     1/3 if 3rd... 0 if absent from the top 10. Averaged over questions.
 
-We compare two ways of cutting the reports, with the same BM25 search:
-  * pages  : one unit = one whole page,
-  * chunks : one unit = one chunk (src/chunk.py).
+We compare several "retrievers" on exactly the same questions:
+  * bm25_pages      : BM25 keywords, one unit = one whole page,
+  * bm25_chunks     : BM25 keywords, one unit = one chunk,
+  * semantic_chunks : embeddings (meaning), one unit = one chunk.
 
 Run:  python -m src.evaluate_retrieval
 """
 
 import csv
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import duckdb
@@ -24,6 +26,11 @@ from src.bm25 import BM25
 from src.config import DB_PATH, EVAL_PATH
 
 KS = (1, 3, 5, 10)
+MAX_K = max(KS)
+
+# A retriever takes a question (a dict from the CSV) and returns page
+# numbers of the question's report, best first (duplicates allowed).
+Retriever = Callable[[dict], list[int]]
 
 
 def load_questions(path: Path = EVAL_PATH) -> list[dict]:
@@ -47,6 +54,33 @@ def load_units(unit: str, db_path=DB_PATH) -> list[tuple[str, int, str]]:
         ).fetchall()
 
 
+def bm25_retriever(units: list[tuple[str, int, str]]) -> Retriever:
+    """One BM25 index per report; search only the question's report."""
+    by_doc: dict[str, list[tuple[int, str]]] = {}
+    for doc_id, page, text in units:
+        by_doc.setdefault(doc_id, []).append((page, text))
+    indexes = {doc: BM25([t for _, t in items]) for doc, items in by_doc.items()}
+
+    def retrieve(q: dict) -> list[int]:
+        if q["doc_id"] not in indexes:
+            return []
+        items = by_doc[q["doc_id"]]
+        # take more results than needed: several may come from the same page
+        return [items[i][0] for i, _ in indexes[q["doc_id"]].top(q["question"], MAX_K * 5)]
+
+    return retrieve
+
+
+def semantic_retriever(con, embedder) -> Retriever:
+    from src.embed import semantic_search
+
+    def retrieve(q: dict) -> list[int]:
+        vector = embedder.embed_query(q["question"])
+        return [page for _, _, page, _, _ in semantic_search(con, vector, q["doc_id"], MAX_K * 5)]
+
+    return retrieve
+
+
 def first_hit_rank(ranked_pages: list[int], expected: set[int]) -> int | None:
     """1-based rank of the first result on an expected page, or None."""
     for rank, page in enumerate(ranked_pages, start=1):
@@ -65,23 +99,11 @@ def unique_pages(pages: list[int], k: int) -> list[int]:
     return seen[:k]
 
 
-def evaluate(questions: list[dict], units: list[tuple[str, int, str]],
-             max_k: int = max(KS)) -> list[dict]:
-    """One result row per question: rank of the first good page.
-
-    Results are always compared as a list of distinct pages, so that
-    pages and chunks are judged on the same ground."""
-    by_doc: dict[str, list[tuple[int, str]]] = {}
-    for doc_id, page, text in units:
-        by_doc.setdefault(doc_id, []).append((page, text))
-    indexes = {doc: BM25([t for _, t in items]) for doc, items in by_doc.items()}
-
+def evaluate(questions: list[dict], retriever: Retriever, max_k: int = MAX_K) -> list[dict]:
+    """One result row per question: rank of the first good page."""
     results = []
     for q in questions:
-        items = by_doc.get(q["doc_id"], [])
-        # take more results than needed: several may come from the same page
-        top = indexes[q["doc_id"]].top(q["question"], max_k * 5) if items else []
-        ranked_pages = unique_pages([items[i][0] for i, _ in top], max_k)
+        ranked_pages = unique_pages(retriever(q), max_k)
         results.append({
             "question_id": q["question_id"],
             "type": q["type"],
@@ -99,24 +121,46 @@ def summarize(results: list[dict]) -> dict:
     return summary
 
 
+def has_embeddings(db_path=DB_PATH) -> bool:
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        return bool(con.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_name = 'chunk_embeddings'"
+        ).fetchone()[0])
+
+
 def main() -> int:
     questions = load_questions()
     print(f"{len(questions)} questions with an expected page.\n")
 
-    summaries = {}
-    for unit in ("pages", "chunks"):
-        results = evaluate(questions, load_units(unit))
-        summaries[unit] = summarize(results)
-        print(f"--- BM25 on {unit} ---")
-        for r in results:
-            rank = r["rank"] or "-"
-            print(f"  {r['question_id']} ({r['type']:<9}) rank {rank!s:>2}   top pages {r['top_pages']}")
-        print()
+    retrievers: dict[str, Retriever] = {
+        "bm25_pages": bm25_retriever(load_units("pages")),
+        "bm25_chunks": bm25_retriever(load_units("chunks")),
+    }
+    con = None
+    if has_embeddings():
+        from src.embed import Embedder
+        con = duckdb.connect(str(DB_PATH), read_only=True)
+        retrievers["semantic_chunks"] = semantic_retriever(con, Embedder())
+    else:
+        print("(no embeddings yet: run python -m src.embed to add semantic search)\n")
 
-    header = "".join(f"{m:>9}" for m in summaries["pages"])
-    print(f"{'':<10}{header}")
-    for unit, s in summaries.items():
-        print(f"{unit:<10}" + "".join(f"{v:>9.2f}" for v in s.values()))
+    all_results = {name: evaluate(questions, r) for name, r in retrievers.items()}
+    if con:
+        con.close()
+
+    # Per question: the rank of the right page for each retriever.
+    names = list(all_results)
+    print(f"{'question':<10}{'type':<11}" + "".join(f"{n:>17}" for n in names))
+    for i, q in enumerate(questions):
+        ranks = [all_results[n][i]["rank"] or "-" for n in names]
+        print(f"{q['question_id']:<10}{q['type']:<11}" + "".join(f"{r!s:>17}" for r in ranks))
+
+    print()
+    metrics = list(summarize(all_results[names[0]]))
+    print(f"{'':<17}" + "".join(f"{m:>9}" for m in metrics))
+    for name in names:
+        s = summarize(all_results[name])
+        print(f"{name:<17}" + "".join(f"{s[m]:>9.2f}" for m in metrics))
     return 0
 
 

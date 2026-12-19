@@ -20,3 +20,7 @@ EVAL_PATH = DATA_DIR / "eval_questions.csv"
 # chunk, so that a sentence cut in two is still complete somewhere.
 CHUNK_MAX_CHARS = 1200
 CHUNK_OVERLAP_CHARS = 200
+
+# Embeddings: a small multilingual model that runs on a laptop CPU.
+# E5 models expect "query: " before a question and "passage: " before a text.
+EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "intfloat/multilingual-e5-small")

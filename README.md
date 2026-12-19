@@ -2,7 +2,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 2: chunking, BM25 baseline and retrieval metrics.
+**Status:** V1 in progress. Session 3: semantic search with local embeddings (multilingual-e5-small) stored in DuckDB.
 
 ## The problem
 
@@ -38,7 +38,7 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Scope, repository, PDF ingestion page by page
 - [x] Chunking (size, overlap, tables)
   - Done too: a BM25 keyword baseline and retrieval metrics (hit@k, MRR)
-- [ ] Local embeddings + vector search in DuckDB
+- [x] Local embeddings + vector search in DuckDB
 - [ ] Evaluation set (10 questions written, target 30-50) + retrieval metrics (recall@k, MRR)
 - [ ] Hybrid search + re-ranking
 - [ ] Answer generation with citations
@@ -50,10 +50,11 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 
 | Search | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|
-| BM25 on pages | 0.33 | 0.56 | 0.67 | 0.78 | 0.49 |
-| BM25 on chunks | 0.33 | 0.44 | 0.44 | 0.67 | 0.42 |
+| bm25_pages | 0.33 | 0.56 | 0.67 | 0.78 | 0.49 |
+| bm25_chunks | 0.33 | 0.44 | 0.44 | 0.67 | 0.42 |
+| semantic_chunks | 0.44 | 0.67 | 0.67 | 0.67 | 0.54 |
 
-9 questions, so one question moves hit@k by 11 points: the gap is not significant yet. Chunks are kept because the language model and the embedding model can only read short passages; they will be judged with semantic search.
+9 questions, so one question moves hit@k by 11 points. Semantic search wins on questions phrased differently from the report (meaning), keyword search wins on exact figures: this is the case for a hybrid search, next step.
 
 ## Getting started
 
@@ -68,8 +69,11 @@ Download the reports listed in `data/reports.csv` and put them in `data/raw/` un
 ```bash
 python -m src.ingest_pdfs                     # read the PDFs into data/rag.duckdb
 python -m src.chunk                           # cut the pages into chunks
+python -m src.embed                           # embed the chunks (first run downloads the model and takes ~20 min
+                                              # on a laptop CPU, then only changed chunks are recomputed)
 python -m src.evaluate_retrieval              # hit@k and MRR on the evaluation set
 python -m src.search_keyword "résultat net"   # naive keyword search
+python -m src.search_semantic "Qui dirige BNP Paribas ?" bnp_2025   # semantic search
 python -m pytest                              # run the tests
 ```
 
@@ -86,11 +90,14 @@ python -m pytest                              # run the tests
 │   ├── ingest_pdfs.py       # PDF -> page text -> DuckDB
 │   ├── chunk.py             # pages -> chunks, removes running headers/footers
 │   ├── bm25.py              # BM25 ranking, written from scratch
+│   ├── embed.py             # chunk -> 384-dim vector, stored in DuckDB FLOAT[384], incremental
 │   ├── evaluate_retrieval.py # hit@k and MRR on data/eval_questions.csv
-│   └── search_keyword.py    # naive keyword search (baseline)
+│   ├── search_keyword.py    # naive keyword search (baseline)
+│   └── search_semantic.py   # semantic search (closest chunks by meaning)
 ├── tests/
 │   ├── test_ingest.py
 │   ├── test_chunk.py
+│   ├── test_embed.py        # fake embedding model, offline
 │   └── test_retrieval.py
 ├── pyproject.toml
 ├── requirements.txt

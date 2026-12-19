@@ -1,5 +1,5 @@
 from src.bm25 import BM25, tokenize
-from src.evaluate_retrieval import evaluate, first_hit_rank, summarize
+from src.evaluate_retrieval import bm25_retriever, evaluate, first_hit_rank, summarize
 
 
 def test_tokenize_removes_accents_and_stopwords():
@@ -34,7 +34,7 @@ def test_evaluate_and_summarize():
         {"question_id": "q2", "doc_id": "demo", "type": "name",
          "question": "Qui préside le conseil ?", "pages": {1}},
     ]
-    results = evaluate(questions, units)
+    results = evaluate(questions, bm25_retriever(units))
     assert results[0]["rank"] == 1
     assert results[1]["rank"] is None
     s = summarize(results)
