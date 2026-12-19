@@ -12,3 +12,11 @@ DB_PATH = Path(os.environ.get("RAG_DB_PATH", DATA_DIR / "rag.duckdb"))
 # A page with fewer characters than this is probably an image, a chart
 # or a blank separator page: we keep it but flag it in the summary.
 LOW_TEXT_THRESHOLD = 50
+
+EVAL_PATH = DATA_DIR / "eval_questions.csv"
+
+# Chunking: a chunk is at most CHUNK_MAX_CHARS characters (about 250-300
+# tokens in French) and repeats up to CHUNK_OVERLAP_CHARS of the previous
+# chunk, so that a sentence cut in two is still complete somewhere.
+CHUNK_MAX_CHARS = 1200
+CHUNK_OVERLAP_CHARS = 200
