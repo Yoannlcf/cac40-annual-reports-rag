@@ -2,7 +2,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 5 done: answer generation, with the pages each answer comes from.
+**Status:** V1 in progress. Session 6 done: answer evaluation (correctness, citations, refusals, cost).
 
 ## The problem
 
@@ -41,9 +41,9 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Local embeddings + vector search in DuckDB
 - [ ] Evaluation set (29 questions so far, target 30-50) + retrieval metrics (recall@k, MRR)
 - [x] Hybrid search: BM25 + embeddings, fused with Reciprocal Rank Fusion (RRF)
-- [ ] Re-ranking
 - [x] Answer generation with citations
-- [ ] Answer evaluation
+- [x] Answer evaluation
+- [ ] Better retrieval for answering (measure the chunks the model receives, more chunks, reranking)
 - [ ] Streamlit interface
 - [ ] Tests in CI, Docker, online demo
 
@@ -60,15 +60,15 @@ Page numbers are PDF page numbers. When several pages are correct, they are sepa
 
 | Search | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|
-| bm25_pages | 0.38 | 0.65 | 0.77 | 0.85 | 0.53 |
-| bm25_chunks | 0.46 | 0.62 | 0.65 | 0.81 | 0.57 |
-| semantic_chunks | 0.42 | 0.65 | 0.69 | 0.73 | 0.53 |
-| hybrid_pages | 0.38 | 0.73 | 0.85 | 0.85 | 0.57 |
-| hybrid_chunks | 0.38 | 0.73 | 0.85 | 0.88 | 0.58 |
+| bm25_pages | 0.42 | 0.73 | 0.81 | 0.88 | 0.57 |
+| bm25_chunks | 0.50 | 0.69 | 0.73 | 0.88 | 0.62 |
+| semantic_chunks | 0.50 | 0.69 | 0.77 | 0.81 | 0.60 |
+| hybrid_pages | 0.38 | 0.77 | 0.88 | 0.92 | 0.59 |
+| hybrid_chunks | 0.46 | 0.77 | 0.88 | 0.96 | 0.64 |
 
-Measured on the 26 questions with an expected page, so one question weighs about 4 points. Hybrid search puts the right page in the top 5 for 85% of the questions (best single method: 77%), which matters because the language model will read about 5 passages. For the very first result, `bm25_chunks` is still ahead.
+Measured on the 26 questions with an expected page, so one question weighs about 4 points. The gold pages were widened to every page found that states the same answer, so these numbers are not comparable with earlier sessions.
 
-Some exact figures are still hard to find: q007 and q016 are missed by every method, and q001 is only found by `bm25_pages`, in 7th place.
+Hybrid search puts a right page in the top 5 for 88% of the questions (best single method: 81%). For the very first result, `bm25_chunks` and `semantic_chunks` are slightly ahead. One question, q016, is missed by every method.
 
 ## Answer generation
 
@@ -82,7 +82,42 @@ If the answer is not in the extracts, the model returns `found = false` and says
 python -m src.generate "Quel est le résultat net part du Groupe de BNP Paribas en 2025 ?" bnp_2025
 ```
 
-The model answered 12 225 millions d'euros (+4.6% vs 2024), source: BNP Paribas, page 155. The quality of the answers has not been measured on the evaluation set yet.
+The model answered 12 225 millions d'euros (+4.6% vs 2024), source: BNP Paribas, page 155.
+
+## Answer evaluation
+
+```bash
+python -m src.evaluate_answers
+```
+
+The script runs the full pipeline on every question of the evaluation set and measures:
+
+- **Refusal**: the model says the answer is missing when it is, and answers when it is not.
+- **Correctness**: simple rules check that the expected figure, name or date is in the answer. No rule can judge the `text` questions, so they are read one by one.
+- **Citation**: at least one cited page is an expected page.
+- **Cost**: tokens in and out, converted to dollars.
+
+Each answer is saved in `data/answers/<model>_<effort>.jsonl`, so running the script again only re-scores and makes no API call. `--fresh` asks everything again.
+
+Results with Claude Opus 5.5, effort `low`, on the 29 questions:
+
+| Measure | Result |
+|---|---|
+| Answered when the answer is in the reports | 0.81 (21/26) |
+| Refused when it is not | 1.00 (3/3) |
+| Correct (figures, names, dates) | 0.74 (17/23) |
+| Correct (`text` questions, read one by one with AI assistance) | 2/3 |
+| Cites an expected page | 0.81 (21/26) |
+| Cost of the run | about $0.50 (about 100k input tokens) |
+
+**Where the 6 wrong answers come from**
+
+- 5 are retrieval failures: no right page was among the 6 chunks given to the model (q007, q016, q022, q026, q027).
+- 1 is a chunking failure: the right page was found, but the sentence was in another chunk (q023).
+
+None of the 6 invents a figure: the model says that the information is missing.
+
+`evaluate_retrieval` fuses the rankings by page, while the answering pipeline fuses them by chunk. The retrieval hit@5 (0.88) therefore overstates what the model receives: a right page is in its 6 chunks for 21 questions out of 26 (0.81).
 
 ## Getting started
 
@@ -100,6 +135,7 @@ python -m src.chunk                           # cut the pages into chunks
 python -m src.embed                           # embed the chunks (first run downloads the model and takes ~20 min
                                               # on a laptop CPU, then only changed chunks are recomputed)
 python -m src.evaluate_retrieval              # hit@k and MRR on the evaluation set
+python -m src.evaluate_answers                # answer quality (calls the API for answers not saved yet)
 python -m src.search_keyword "résultat net"   # naive keyword search
 python -m src.search_semantic "Qui dirige BNP Paribas ?" bnp_2025   # semantic search
 python -m pytest                              # run the tests (no API call)
@@ -125,6 +161,7 @@ Two environment variables change the model or the effort:
 ├── data/
 │   ├── reports.csv          # list of documents (manifest)
 │   ├── eval_questions.csv   # evaluation set: question, expected answer, PDF page
+│   ├── answers/             # saved model answers, one file per model and effort
 │   └── raw/                 # the PDFs (not in git)
 ├── src/
 │   ├── config.py            # paths and settings
@@ -136,12 +173,14 @@ Two environment variables change the model or the effort:
 │   ├── retrieve.py          # hybrid search on chunks, returns the text to send to the model
 │   ├── generate.py          # chunks -> Claude -> answer + sources
 │   ├── evaluate_retrieval.py # hit@k and MRR on data/eval_questions.csv
+│   ├── evaluate_answers.py  # correctness, citations, refusals and cost of the answers
 │   ├── search_keyword.py    # naive keyword search (baseline)
 │   └── search_semantic.py   # semantic search (closest chunks by meaning)
 ├── tests/
 │   ├── test_ingest.py
 │   ├── test_chunk.py
 │   ├── test_embed.py        # fake embedding model, offline
+│   ├── test_evaluate_answers.py # scoring rules and cache, offline
 │   ├── test_generate.py     # fake API client, offline
 │   ├── test_hybrid.py
 │   └── test_retrieval.py

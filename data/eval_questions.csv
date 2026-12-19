@@ -1,13 +1,13 @@
 question_id,doc_id,question,expected_answer,page_number,type,source
-q001,bnp_2025,Quel est le résultat net part du Groupe de BNP Paribas en 2025 ?,12 225 M€,196,figure,manual
-q002,axa_2025,Qui est le directeur général du groupe AXA ?,Thomas Buberl,56,name,manual
-q003,axa_2025,Qui a été nommé directeur général d'AXA France ?,Mathieu Godart,24,ambiguous,manual
-q004,lvmh_2025,Quelle part des ventes totales de LVMH représente l'activité Vins et Spiritueux en 2025 ?,7 %,12,figure,manual
+q001,bnp_2025,Quel est le résultat net part du Groupe de BNP Paribas en 2025 ?,12 225 M€,196;8;154;155;172;186;202;204;206;380,figure,manual
+q002,axa_2025,Qui est le directeur général du groupe AXA ?,Thomas Buberl,56;6;24;54;57;61;65;92;93;100;101;103;105;107;108;110;117;119;120;121;521,name,manual
+q003,axa_2025,Qui a été nommé directeur général d'AXA France ?,Mathieu Godart,24;56,ambiguous,manual
+q004,lvmh_2025,Quelle part des ventes totales de LVMH représente l'activité Vins et Spiritueux en 2025 ?,7 %,12;44,figure,manual
 q005,lvmh_2025,Quelle est la part des champagnes et vins dans les ventes Vins et Spiritueux de LVMH en 2025 ?,58 %,12,ambiguous,manual
 q006,safran_2025,De combien le chiffre d'affaires ajusté de Safran a-t-il progressé entre 2024 et 2025 ?,"14,7 %",71;5;16,figure,manual
-q007,totalenergies_2025,Combien TotalEnergies a-t-il gagné en 2025 hors éléments exceptionnels ?,"15,6 G$ (résultat net ajusté part TotalEnergies)",51;7,figure,manual
-q008,totalenergies_2025,Quelle est l'ambition climatique de long terme de TotalEnergies ?,"Atteindre la neutralité carbone (zéro émission nette) d'ici 2050, ensemble avec la société, sur les Scopes 1+2+3 à l'échelle mondiale",16,text,manual
-q009,bnp_2025,Qui dirige BNP Paribas au quotidien ?,Jean-Laurent Bonnafé,42;61;133,name,manual
+q007,totalenergies_2025,Combien TotalEnergies a-t-il gagné en 2025 hors éléments exceptionnels ?,"15,6 G$ (résultat net ajusté part TotalEnergies)",51;7;52;56;57;58,figure,manual
+q008,totalenergies_2025,Quelle est l'ambition climatique de long terme de TotalEnergies ?,"Atteindre la neutralité carbone (zéro émission nette) d'ici 2050, ensemble avec la société, sur les Scopes 1+2+3 à l'échelle mondiale",16;174;302,text,manual
+q009,bnp_2025,Qui dirige BNP Paribas au quotidien ?,Jean-Laurent Bonnafé,42;61;133;35;60;63;73;74;98;105;108;110;112;113;120;122;126;924;926,name,manual
 q010,lvmh_2025,Quel est le cours de bourse de LVMH au 1er décembre 2026 ?,NOT_IN_REPORTS,,none,manual
 q011,bnp_2025,Quel poids les énergies bas-carbone ont-elles dans les crédits de BNP Paribas à la production d'énergie à fin septembre 2025 ?,82 %,174;106;731;882;886;888,figure,assisted
 q012,bnp_2025,Depuis quelle date le président actuel du conseil d'administration de BNP Paribas est-il en poste ?,1er décembre 2014 (Jean Lemierre),61;97,date,assisted
