@@ -2,7 +2,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 4: hybrid search (BM25 + embeddings fused with Reciprocal Rank Fusion) and a larger evaluation set (29 questions).
+**Status:** V1 in progress. Session 5 done: answer generation, with the pages each answer comes from.
 
 ## The problem
 
@@ -42,7 +42,7 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [ ] Evaluation set (29 questions so far, target 30-50) + retrieval metrics (recall@k, MRR)
 - [x] Hybrid search: BM25 + embeddings, fused with Reciprocal Rank Fusion (RRF)
 - [ ] Re-ranking
-- [ ] Answer generation with citations
+- [x] Answer generation with citations
 - [ ] Answer evaluation
 - [ ] Streamlit interface
 - [ ] Tests in CI, Docker, online demo
@@ -70,6 +70,20 @@ Measured on the 26 questions with an expected page, so one question weighs about
 
 Some exact figures are still hard to find: q007 and q016 are missed by every method, and q001 is only found by `bm25_pages`, in 7th place.
 
+## Answer generation
+
+1. `src/retrieve.py` runs the hybrid search on chunks (BM25 + embeddings, fused with RRF) and returns the 6 best ones.
+2. `src/generate.py` sends them, numbered, to Claude Opus 5.5 (`claude-opus-5-5`, effort `low`). The model must answer from these extracts only.
+3. The reply is a structured output with three fields: `found`, `answer` and `cited_extracts`. The sources (company, page) come from the cited extracts.
+
+If the answer is not in the extracts, the model returns `found = false` and says so.
+
+```bash
+python -m src.generate "Quel est le résultat net part du Groupe de BNP Paribas en 2025 ?" bnp_2025
+```
+
+The model answered 12 225 millions d'euros (+4.6% vs 2024), source: BNP Paribas, page 155. The quality of the answers has not been measured on the evaluation set yet.
+
 ## Getting started
 
 ```bash
@@ -88,8 +102,21 @@ python -m src.embed                           # embed the chunks (first run down
 python -m src.evaluate_retrieval              # hit@k and MRR on the evaluation set
 python -m src.search_keyword "résultat net"   # naive keyword search
 python -m src.search_semantic "Qui dirige BNP Paribas ?" bnp_2025   # semantic search
-python -m pytest                              # run the tests
+python -m pytest                              # run the tests (no API call)
 ```
+
+### API key (answer generation only)
+
+Copy `.env.example` to `.env` and paste your key from [platform.claude.com](https://platform.claude.com) after `ANTHROPIC_API_KEY=`. Git ignores `.env`.
+
+A question costs about $0.02 with Claude Opus 5.5 (around 3,700 input tokens and 130 output tokens).
+
+Two environment variables change the model or the effort:
+
+| Variable | Default | Example |
+|---|---|---|
+| `RAG_LLM_MODEL` | `claude-opus-5-5` | `claude-haiku-5-5` |
+| `RAG_LLM_EFFORT` | `low` | `medium` |
 
 ## Project structure
 
@@ -106,6 +133,8 @@ python -m pytest                              # run the tests
 │   ├── bm25.py              # BM25 ranking, written from scratch
 │   ├── embed.py             # chunk -> 384-dim vector, stored in DuckDB FLOAT[384], incremental
 │   ├── hybrid.py            # merges both rankings (Reciprocal Rank Fusion)
+│   ├── retrieve.py          # hybrid search on chunks, returns the text to send to the model
+│   ├── generate.py          # chunks -> Claude -> answer + sources
 │   ├── evaluate_retrieval.py # hit@k and MRR on data/eval_questions.csv
 │   ├── search_keyword.py    # naive keyword search (baseline)
 │   └── search_semantic.py   # semantic search (closest chunks by meaning)
@@ -113,8 +142,10 @@ python -m pytest                              # run the tests
 │   ├── test_ingest.py
 │   ├── test_chunk.py
 │   ├── test_embed.py        # fake embedding model, offline
+│   ├── test_generate.py     # fake API client, offline
 │   ├── test_hybrid.py
 │   └── test_retrieval.py
+├── .env.example             # template for the API key
 ├── pyproject.toml
 ├── requirements.txt
 └── requirements-dev.txt

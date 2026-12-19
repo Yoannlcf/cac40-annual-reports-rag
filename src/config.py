@@ -24,3 +24,9 @@ CHUNK_OVERLAP_CHARS = 200
 # Embeddings: a small multilingual model that runs on a laptop CPU.
 # E5 models expect "query: " before a question and "passage: " before a text.
 EMBEDDING_MODEL = os.environ.get("RAG_EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
+
+# Generation: the language model that writes the answer from the retrieved
+# chunks. Change it with an environment variable to compare models.
+LLM_MODEL = os.environ.get("RAG_LLM_MODEL", "claude-opus-5-5")
+LLM_EFFORT = os.environ.get("RAG_LLM_EFFORT", "low")  # extracting a fact needs little reasoning
+TOP_K_CHUNKS = 6  # how many chunks the model reads for each question
