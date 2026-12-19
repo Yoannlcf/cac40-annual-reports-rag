@@ -10,7 +10,8 @@ search the report of that question and look at the top k distinct pages:
 We compare several "retrievers" on exactly the same questions:
   * bm25_pages      : BM25 keywords, one unit = one whole page,
   * bm25_chunks     : BM25 keywords, one unit = one chunk,
-  * semantic_chunks : embeddings (meaning), one unit = one chunk.
+  * semantic_chunks : embeddings (meaning), one unit = one chunk,
+  * hybrid_*        : the two methods fused with RRF (src/hybrid.py).
 
 Run:  python -m src.evaluate_retrieval
 """
@@ -24,6 +25,7 @@ import duckdb
 
 from src.bm25 import BM25
 from src.config import DB_PATH, EVAL_PATH
+from src.hybrid import hybrid_retriever
 
 KS = (1, 3, 5, 10)
 MAX_K = max(KS)
@@ -140,7 +142,10 @@ def main() -> int:
     if has_embeddings():
         from src.embed import Embedder
         con = duckdb.connect(str(DB_PATH), read_only=True)
-        retrievers["semantic_chunks"] = semantic_retriever(con, Embedder())
+        semantic = semantic_retriever(con, Embedder())
+        retrievers["semantic_chunks"] = semantic
+        retrievers["hybrid_pages"] = hybrid_retriever(retrievers["bm25_pages"], semantic)
+        retrievers["hybrid_chunks"] = hybrid_retriever(retrievers["bm25_chunks"], semantic)
     else:
         print("(no embeddings yet: run python -m src.embed to add semantic search)\n")
 

@@ -2,7 +2,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 3: semantic search with local embeddings (multilingual-e5-small) stored in DuckDB.
+**Status:** V1 in progress. Session 4: hybrid search (BM25 + embeddings fused with Reciprocal Rank Fusion) and a larger evaluation set (29 questions).
 
 ## The problem
 
@@ -17,7 +17,7 @@ Building that is not the hard part. Proving that the answers are reliable is, so
 | Corpus | 2025 URDs, French version: BNP Paribas, AXA, TotalEnergies, LVMH, Safran |
 | Questions | In French, factual and descriptive |
 | Answer | Short text + citations (company, page), or "I don't know" |
-| Evaluation | Hand-written question set with the expected answer and page |
+| Evaluation | Question set with the expected answer and page (see [Evaluation set](#evaluation-set)) |
 
 The PDFs are not stored in the repository (size and copyright). The list of documents and where they come from is in [`data/reports.csv`](data/reports.csv).
 
@@ -39,22 +39,36 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Chunking (size, overlap, tables)
   - Done too: a BM25 keyword baseline and retrieval metrics (hit@k, MRR)
 - [x] Local embeddings + vector search in DuckDB
-- [ ] Evaluation set (10 questions written, target 30-50) + retrieval metrics (recall@k, MRR)
-- [ ] Hybrid search + re-ranking
+- [ ] Evaluation set (29 questions so far, target 30-50) + retrieval metrics (recall@k, MRR)
+- [x] Hybrid search: BM25 + embeddings, fused with Reciprocal Rank Fusion (RRF)
+- [ ] Re-ranking
 - [ ] Answer generation with citations
 - [ ] Answer evaluation
 - [ ] Streamlit interface
 - [ ] Tests in CI, Docker, online demo
 
+## Evaluation set
+
+29 questions in [`data/eval_questions.csv`](data/eval_questions.csv): 26 with an expected page, and 3 whose answer is not in the reports.
+
+- `source = manual`: 10 questions, written and checked by hand in the PDFs.
+- `source = assisted`: 19 questions, drafted with AI assistance from randomly drawn pages and checked automatically against the page text.
+
+Page numbers are PDF page numbers. When several pages are correct, they are separated by `;`.
+
 ## Results so far
 
 | Search | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|
-| bm25_pages | 0.33 | 0.56 | 0.67 | 0.78 | 0.49 |
-| bm25_chunks | 0.33 | 0.44 | 0.44 | 0.67 | 0.42 |
-| semantic_chunks | 0.44 | 0.67 | 0.67 | 0.67 | 0.54 |
+| bm25_pages | 0.38 | 0.65 | 0.77 | 0.85 | 0.53 |
+| bm25_chunks | 0.46 | 0.62 | 0.65 | 0.81 | 0.57 |
+| semantic_chunks | 0.42 | 0.65 | 0.69 | 0.73 | 0.53 |
+| hybrid_pages | 0.38 | 0.73 | 0.85 | 0.85 | 0.57 |
+| hybrid_chunks | 0.38 | 0.73 | 0.85 | 0.88 | 0.58 |
 
-9 questions, so one question moves hit@k by 11 points. Semantic search wins on questions phrased differently from the report (meaning), keyword search wins on exact figures: this is the case for a hybrid search, next step.
+Measured on the 26 questions with an expected page, so one question weighs about 4 points. Hybrid search puts the right page in the top 5 for 85% of the questions (best single method: 77%), which matters because the language model will read about 5 passages. For the very first result, `bm25_chunks` is still ahead.
+
+Some exact figures are still hard to find: q007 and q016 are missed by every method, and q001 is only found by `bm25_pages`, in 7th place.
 
 ## Getting started
 
@@ -91,6 +105,7 @@ python -m pytest                              # run the tests
 │   ├── chunk.py             # pages -> chunks, removes running headers/footers
 │   ├── bm25.py              # BM25 ranking, written from scratch
 │   ├── embed.py             # chunk -> 384-dim vector, stored in DuckDB FLOAT[384], incremental
+│   ├── hybrid.py            # merges both rankings (Reciprocal Rank Fusion)
 │   ├── evaluate_retrieval.py # hit@k and MRR on data/eval_questions.csv
 │   ├── search_keyword.py    # naive keyword search (baseline)
 │   └── search_semantic.py   # semantic search (closest chunks by meaning)
@@ -98,6 +113,7 @@ python -m pytest                              # run the tests
 │   ├── test_ingest.py
 │   ├── test_chunk.py
 │   ├── test_embed.py        # fake embedding model, offline
+│   ├── test_hybrid.py
 │   └── test_retrieval.py
 ├── pyproject.toml
 ├── requirements.txt
