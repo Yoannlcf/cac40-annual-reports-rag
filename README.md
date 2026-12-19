@@ -2,7 +2,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 7 done: re-ranking (a second model re-orders the search results before the answer).
+**Status:** V1 in progress. Session 8 done: Streamlit app (ask a question in the browser, see the answer and its sources).
 
 ## The problem
 
@@ -44,8 +44,8 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Answer generation with citations
 - [x] Answer evaluation
 - [x] Better retrieval for answering: re-ranking, measured on the chunks the model receives
-- [ ] **Next:** Streamlit interface
-- [ ] Tests in CI, Docker, online demo
+- [x] Streamlit interface
+- [ ] **Next:** tests in CI, Docker, online demo
 - [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
 
 ## Evaluation set
@@ -145,6 +145,21 @@ None of the 3 invents a figure: the model says that the information is missing.
 
 `evaluate_retrieval` fuses the rankings by page, while the answering pipeline fuses them by chunk. The retrieval hit@5 (0.88) therefore says little about what the model receives: without re-ranking, a right page is in its 6 chunks for only 21 questions out of 26 (0.81). `evaluate_context` measures this directly.
 
+## Web app
+
+```bash
+streamlit run streamlit_app.py
+# Windows, without activating the venv: .venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+The app opens on http://localhost:8501, after the setup described in [Getting started](#getting-started). The interface is in French, like the reports, and has three tabs:
+
+- **Ask** ("Poser une question"): choose one report or all of them and type a question. The app shows the answer, its sources (company, page), the cost, the time taken, and the 6 extracts the model read, with the cited ones marked. A question costs about $0.02. To protect the API credit, a session is limited to 20 questions of 300 characters at most.
+- **Evaluation** ("Évaluation"): the scores and a table with one row per question, for the setting you choose. It only reads the answers saved in `data/answers/`, so it needs no API key and costs nothing.
+- **How it works** ("Comment ça marche"): a short description of the pipeline.
+
+The search models are loaded once, at the first question, and shared by all users (`st.cache_resource`). They also share one DuckDB connection, so a lock lets only one search run at a time. Without an API key, the Ask tab shows a warning and the other two tabs still work.
+
 ## Getting started
 
 ```bash
@@ -165,6 +180,7 @@ python -m src.evaluate_context                # context hit@k with and without r
 python -m src.evaluate_answers                # answer quality (calls the API for answers not saved yet)
 python -m src.search_keyword "résultat net"   # naive keyword search
 python -m src.search_semantic "Qui dirige BNP Paribas ?" bnp_2025   # semantic search
+streamlit run streamlit_app.py                # web app (calls the API when you ask a question)
 python -m pytest                              # run the tests (no API call)
 ```
 
@@ -193,6 +209,7 @@ Three environment variables change the model, the effort or the re-ranker:
 │   └── raw/                 # the PDFs (not in git)
 ├── src/
 │   ├── config.py            # paths and settings
+│   ├── app_helpers.py       # functions behind the web app, testable without a browser
 │   ├── ingest_pdfs.py       # PDF -> page text -> DuckDB
 │   ├── chunk.py             # pages -> chunks, removes running headers/footers
 │   ├── bm25.py              # BM25 ranking, written from scratch
@@ -207,6 +224,7 @@ Three environment variables change the model, the effort or the re-ranker:
 │   ├── search_keyword.py    # naive keyword search (baseline)
 │   └── search_semantic.py   # semantic search (closest chunks by meaning)
 ├── tests/
+│   ├── test_app.py          # the page renders without API key or model (Streamlit AppTest)
 │   ├── test_ingest.py
 │   ├── test_chunk.py
 │   ├── test_embed.py        # fake embedding model, offline
@@ -215,6 +233,7 @@ Three environment variables change the model, the effort or the re-ranker:
 │   ├── test_hybrid.py
 │   ├── test_rerank.py       # fake re-ranker, offline
 │   └── test_retrieval.py
+├── streamlit_app.py         # web app: ask, evaluation, how it works
 ├── .env.example             # template for the API key
 ├── pyproject.toml
 ├── requirements.txt
