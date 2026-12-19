@@ -1,8 +1,10 @@
 # CAC 40 Annual Reports RAG
 
+[![tests](https://github.com/Yoannlcf/cac40-annual-reports-rag/actions/workflows/tests.yml/badge.svg)](https://github.com/Yoannlcf/cac40-annual-reports-rag/actions/workflows/tests.yml)
+
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 8 done: Streamlit app (ask a question in the browser, see the answer and its sources).
+**Status:** V1 in progress. Session 9 in progress: tests in CI (GitHub Actions).
 
 ## The problem
 
@@ -45,7 +47,8 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Answer evaluation
 - [x] Better retrieval for answering: re-ranking, measured on the chunks the model receives
 - [x] Streamlit interface
-- [ ] **Next:** tests in CI, Docker, online demo
+- [ ] **Next:** Tests in CI
+- [ ] Docker, online demo
 - [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
 
 ## Evaluation set
@@ -198,10 +201,23 @@ Three environment variables change the model, the effort or the re-ranker:
 | `RAG_LLM_EFFORT` | `low` | `medium` |
 | `RAG_RERANK_MODEL` | `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` | `none` |
 
+## Automated tests
+
+GitHub Actions runs all the tests on every push (Python 3.14, Ubuntu, CPU-only PyTorch). The workflow is in [`.github/workflows/tests.yml`](.github/workflows/tests.yml).
+
+The tests need no PDFs, no database, no real models and no API key: fake objects (`FakeEmbedder`, `FakeReranker`, `FakeClient`) stand in for the models and the API, and Streamlit's `AppTest` checks the web page without a browser.
+
+To run them locally:
+
+```bash
+python -m pytest -q
+```
+
 ## Project structure
 
 ```
 .
+├── .github/workflows/tests.yml # runs the tests on GitHub at every push
 ├── data/
 │   ├── reports.csv          # list of documents (manifest)
 │   ├── eval_questions.csv   # evaluation set: question, expected answer, PDF page
