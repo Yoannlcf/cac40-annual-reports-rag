@@ -2,11 +2,57 @@
 
 [![tests](https://github.com/Yoannlcf/cac40-annual-reports-rag/actions/workflows/tests.yml/badge.svg)](https://github.com/Yoannlcf/cac40-annual-reports-rag/actions/workflows/tests.yml)
 
-**Live demo:** https://cac40-rag-yoann.streamlit.app/
+Ask a question in French about the 2025 annual reports of five CAC 40 companies, get a short answer **with the page it comes from**, or an honest "not in the reports". And measure how often it is right.
 
-Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
+**Live demo:** https://cac40-rag-yoann.streamlit.app/ (saved answers and evaluation, no API key needed)
 
-**Status:** V1 in progress. Session 10 done: Docker image and online demo.
+## Key results
+
+Measured on an evaluation set of 29 questions (26 answerable, 3 traps whose answer is not in the reports):
+
+| | |
+|---|---|
+| Correct answers (figures, names, dates) | **20 / 23** |
+| Correct answers (open questions, read one by one with AI assistance) | **3 / 3** |
+| Refuses when the answer is not in the reports | **3 / 3**, no invented figure |
+| Cites a correct page | **24 / 26** |
+| Cost per question | **about $0.02** (Claude Opus 5.5) |
+| Corpus | 5 reports, 3,209 pages, 14,104 chunks |
+| Tests | 52, run on GitHub Actions at every push, with no API key |
+
+The 3 remaining errors all come from retrieval (the answer was not in the 6 extracts given to the model), not from the model: see [Where the errors come from](#where-the-wrong-answers-come-from).
+
+## How it works
+
+```
+PDF reports ──> page text ──> chunks ──> embeddings ──> DuckDB
+                                                          │
+question ──> hybrid search: BM25 + embeddings, fused with RRF
+                  │
+                  └──> re-ranking (cross-encoder) ──> 6 best chunks ──> Claude ──> answer + (company, page)
+
+evaluation set ──> retrieval metrics (hit@k, MRR) and answer metrics (correct, cited, refused, cost)
+```
+
+| Step | Tool | Why |
+|---|---|---|
+| PDF reading | PyMuPDF | text page by page, so every answer keeps its page number |
+| Storage and vector search | DuckDB (`FLOAT[384]`, `array_cosine_similarity`) | one file, SQL, no server |
+| Keyword search | BM25 written from scratch | exact figures such as "12 225" |
+| Semantic search | `intfloat/multilingual-e5-small`, local | reformulations ("Qui dirige..." vs "Directeur Général") |
+| Fusion | Reciprocal Rank Fusion | combines ranks without comparing scores of different scales |
+| Re-ranking | multilingual MiniLM cross-encoder, local | reads question and chunk together, +3 correct answers |
+| Answer | Claude Opus 5.5, structured output (Pydantic) | `found`, `answer`, cited extracts; pages come from the code, not the model |
+| Interface | Streamlit | ask, evaluation, how it works |
+| Quality | pytest, GitHub Actions, Docker | fakes for models and API, image built in CI |
+
+## What I learned
+
+- **Measure what the model actually receives.** Page-level retrieval said 88% hit@5, but only 21 of 26 questions had a right page in the 6 chunks sent to the model. A dedicated metric (`evaluate_context`) showed it, and re-ranking raised it to 24/26.
+- **Check the evaluation set itself.** A correct answer was first scored wrong because the same figure appears on several pages. Expected pages were widened to every page that states the same answer, each one checked, before measuring answers.
+- **Never pay twice for the same answer.** Every model answer is saved per setting (`data/answers/`), so scores can be recomputed for free on any machine, and the online demo shows them without an API key.
+- **Keep secrets and data out of artifacts.** The API key lives in an ignored `.env`; the Docker image contains neither key nor database; the online demo runs without both.
+- **A cleaning rule can destroy data.** The first header/footer filter deleted table figures that looked like page numbers; the fix is in `src/chunk.py`, with a test in `tests/test_chunk.py`.
 
 ## The problem
 
@@ -25,36 +71,6 @@ Building that is not the hard part. Proving that the answers are reliable is, so
 
 The PDFs are not stored in the repository (size and copyright). The list of documents and where they come from is in [`data/reports.csv`](data/reports.csv).
 
-## Planned architecture
-
-```
-PDF reports ──> page text ──> chunks ──> embeddings ──> DuckDB
-                                                          │
-question ──> hybrid search (keywords + vectors) <─────────┘
-                  │
-                  └──> re-ranking ──> top chunks ──> LLM ──> answer + citations
-
-evaluation set ──> run questions ──> metrics (retrieval and answers)
-```
-
-## Roadmap
-
-- [x] Scope, repository, PDF ingestion page by page
-- [x] Chunking (size, overlap, tables)
-  - Done too: a BM25 keyword baseline and retrieval metrics (hit@k, MRR)
-- [x] Local embeddings + vector search in DuckDB
-- [ ] Evaluation set (29 questions so far, target 30-50) + retrieval metrics (recall@k, MRR)
-- [x] Hybrid search: BM25 + embeddings, fused with Reciprocal Rank Fusion (RRF)
-- [x] Answer generation with citations
-- [x] Answer evaluation
-- [x] Better retrieval for answering: re-ranking, measured on the chunks the model receives
-- [x] Streamlit interface
-- [x] Tests in CI
-- [x] Docker
-- [x] Online demo
-- [ ] **Next:** README polish, portfolio site page, LaTeX documentation
-- [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
-
 ## Evaluation set
 
 29 questions in [`data/eval_questions.csv`](data/eval_questions.csv): 26 with an expected page, and 3 whose answer is not in the reports.
@@ -64,7 +80,7 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 
 Page numbers are PDF page numbers. When several pages are correct, they are separated by `;`.
 
-## Results so far
+## Retrieval results
 
 | Search | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|
@@ -74,7 +90,7 @@ Page numbers are PDF page numbers. When several pages are correct, they are sepa
 | hybrid_pages | 0.38 | 0.77 | 0.88 | 0.92 | 0.59 |
 | hybrid_chunks | 0.46 | 0.77 | 0.88 | 0.96 | 0.64 |
 
-Measured on the 26 questions with an expected page, so one question weighs about 4 points. The gold pages were widened to every page found that states the same answer, so these numbers are not comparable with earlier sessions.
+Measured on the 26 questions with an expected page, so one question weighs about 4 points. The gold pages were widened to every page found that states the same answer, so these numbers are higher than with the first, narrower gold pages.
 
 Hybrid search puts a right page in the top 5 for 88% of the questions (best single method: 81%). For the very first result, `bm25_chunks` and `semantic_chunks` are slightly ahead. One question, q016, is missed by every method.
 
@@ -129,7 +145,7 @@ Each answer is saved in `data/answers/<model>_<effort>[_<reranker>].jsonl`, one 
 
 Results with Claude Opus 5.5, effort `low`, on the 29 questions:
 
-| Measure | Session 6 (no re-ranking) | Session 7 (MiniLM) |
+| Measure | Without re-ranking | With re-ranking (MiniLM) |
 |---|---|---|
 | Answered when the answer is in the reports | 0.81 (21/26) | 0.88 (23/26) |
 | Refused when it is not | 1.00 (3/3) | 1.00 (3/3) |
@@ -140,7 +156,7 @@ Results with Claude Opus 5.5, effort `low`, on the 29 questions:
 
 Re-ranking fixes 3 questions (q023, q026, q027) and breaks none. With a single run per setting on 26 questions, this is encouraging but still to be confirmed. Both answer files are in [`data/answers/`](data/answers/).
 
-**Where the 3 wrong answers come from**
+### Where the wrong answers come from
 
 All 3 are retrieval failures: the answer was not in the 6 chunks given to the model.
 
@@ -242,6 +258,12 @@ To run them locally:
 ```bash
 python -m pytest -q
 ```
+
+## Next steps
+
+- Wider re-ranking pool and 8 chunks instead of 6 (q007, q022), query reformulation (q016).
+- A larger evaluation set (target 50 questions) and several runs per setting.
+- Compare a cheaper model (`RAG_LLM_MODEL=claude-haiku-5-5`) on the same questions.
 
 ## Project structure
 
