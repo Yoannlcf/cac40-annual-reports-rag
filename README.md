@@ -6,6 +6,8 @@ Ask a question in French about the 2025 annual reports of five CAC 40 companies,
 
 **Live demo:** https://cac40-rag-yoann.streamlit.app/ (saved answers and evaluation, no API key needed)
 
+**Documentation (in French, 22 pages):** [docs/documentation_fr.pdf](docs/documentation_fr.pdf), design choices, formulas, results question by question and lessons learned.
+
 ## Key results
 
 Measured on an evaluation set of 29 questions (26 answerable, 3 traps whose answer is not in the reports):
