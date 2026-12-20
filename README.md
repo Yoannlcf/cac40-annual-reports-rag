@@ -2,9 +2,11 @@
 
 [![tests](https://github.com/Yoannlcf/cac40-annual-reports-rag/actions/workflows/tests.yml/badge.svg)](https://github.com/Yoannlcf/cac40-annual-reports-rag/actions/workflows/tests.yml)
 
+**Live demo:** https://cac40-rag-yoann.streamlit.app/
+
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 10 in progress: Docker, online demo.
+**Status:** V1 in progress. Session 10 done: Docker image and online demo.
 
 ## The problem
 
@@ -49,7 +51,8 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Streamlit interface
 - [x] Tests in CI
 - [x] Docker
-- [ ] **Next:** online demo
+- [x] Online demo
+- [ ] **Next:** README polish, portfolio site page, LaTeX documentation
 - [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
 
 ## Evaluation set
@@ -182,7 +185,9 @@ GitHub Actions also builds the image on every push (`docker` job).
 
 ## Online demo
 
-Live demo: (link coming soon)
+Live demo: https://cac40-rag-yoann.streamlit.app/
+
+The app runs on a free plan, so it goes to sleep when nobody visits it. If so, click the button on the page to wake it up and wait a moment.
 
 When the database is absent, the app switches to demo mode by itself. The question tab is replaced by "Exemples de réponses", which shows the answers saved during the evaluation, and the Evaluation tab stays available. The demo needs no API key, costs nothing, and does not publish the text of the reports.
 
