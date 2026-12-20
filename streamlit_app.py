@@ -5,6 +5,10 @@ Run:  streamlit run streamlit_app.py
 The "Ask" tab calls the language model (needs ANTHROPIC_API_KEY in .env,
 about $0.02 a question). The "Evaluation" tab only reads the saved
 answers of data/answers/: it works without a key and costs nothing.
+
+Demo mode: when the DuckDB database is absent (the online demo, which
+publishes neither the reports' text nor an API key), the "Ask" tab is
+replaced by "Examples": the answers saved during the evaluation.
 """
 
 import os
@@ -15,7 +19,8 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from src.app_helpers import answer_cost, list_runs, load_companies, load_run
-from src.config import DB_PATH, LLM_EFFORT, LLM_MODEL, RERANK_MODEL, TOP_K_CHUNKS
+from src import config
+from src.config import LLM_EFFORT, LLM_MODEL, RERANK_MODEL, TOP_K_CHUNKS
 
 MAX_QUESTIONS_PER_SESSION = 20  # protects the API credit if the app is shared
 MAX_QUESTION_CHARS = 300
@@ -34,7 +39,7 @@ def get_pipeline():
     from src.rerank import load_reranker
     from src.retrieve import ChunkRetriever
 
-    con = duckdb.connect(str(DB_PATH), read_only=True)
+    con = duckdb.connect(str(config.DB_PATH), read_only=True)
     retriever = ChunkRetriever(con, Embedder(), reranker=load_reranker())
     # one DuckDB connection is shared: a lock makes users search one at a time
     return retriever, anthropic.Anthropic(), threading.Lock()
@@ -89,6 +94,26 @@ def ask_tab(companies: dict[str, str]) -> None:
             st.text(c["text"])
 
 
+def examples_tab(companies: dict[str, str]) -> None:
+    st.info("Démo en ligne : voici les réponses enregistrées lors de l'évaluation. Pour poser vos "
+            "propres questions, lancez le projet en local ou avec Docker (voir le README).")
+    runs = list_runs()
+    if not runs:
+        st.warning("Aucune réponse enregistrée.")
+        return
+    _, rows = load_run(runs[-1])  # the latest setting (with re-ranking)
+    labels = {r["id"]: f"{companies.get(r['rapport'], r['rapport'])} : {r['question']}" for r in rows}
+    chosen = st.selectbox("Question", list(labels), format_func=labels.get)
+    row = next(r for r in rows if r["id"] == chosen)
+    if row["type"] == "none" or row["pages citées"] == "":
+        st.warning(row["réponse"])
+    else:
+        st.success(row["réponse"])
+        st.markdown(f"**Pages citées :** {row['pages citées']}")
+    st.caption(f"Réponse attendue : {row['attendu']} · juste : {row['juste']} · "
+               f"bonne page : {row['bonne page']} · refus correct : {row['refus ok']}")
+
+
 def evaluation_tab() -> None:
     st.write("Résultats enregistrés de l'évaluation sur le jeu de questions "
              "(aucun appel au modèle : cet onglet est gratuit).")
@@ -126,9 +151,14 @@ Code et méthode : [github.com/Yoannlcf/cac40-annual-reports-rag](https://github
 
 st.title("Rapports annuels du CAC 40 : questions-réponses")
 companies = load_companies()
-tab_ask, tab_eval, tab_about = st.tabs(["Poser une question", "Évaluation", "Comment ça marche"])
+live = config.DB_PATH.is_file()  # no database file = online demo (a folder created by a Docker mount does not count)
+first = "Poser une question" if live else "Exemples de réponses"
+tab_ask, tab_eval, tab_about = st.tabs([first, "Évaluation", "Comment ça marche"])
 with tab_ask:
-    ask_tab(companies)
+    if live:
+        ask_tab(companies)
+    else:
+        examples_tab(companies)
 with tab_eval:
     evaluation_tab()
 with tab_about:

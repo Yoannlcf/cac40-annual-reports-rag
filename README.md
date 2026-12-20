@@ -4,7 +4,7 @@
 
 Ask questions in plain language about the annual reports of large French companies, get an answer with the page it comes from, and measure how often the system is right.
 
-**Status:** V1 in progress. Session 9 done: tests in CI (GitHub Actions).
+**Status:** V1 in progress. Session 10 in progress: Docker, online demo.
 
 ## The problem
 
@@ -48,7 +48,8 @@ evaluation set ──> run questions ──> metrics (retrieval and answers)
 - [x] Better retrieval for answering: re-ranking, measured on the chunks the model receives
 - [x] Streamlit interface
 - [x] Tests in CI
-- [ ] **Next:** Docker, online demo
+- [x] Docker
+- [ ] **Next:** online demo
 - [ ] Later: wider re-ranking pool and 8 chunks (q007, q022), query reformulation for q016
 
 ## Evaluation set
@@ -163,6 +164,30 @@ The app opens on http://localhost:8501, after the setup described in [Getting st
 
 The search models are loaded once, at the first question, and shared by all users (`st.cache_resource`). They also share one DuckDB connection, so a lock lets only one search run at a time. Without an API key, the Ask tab shows a warning and the other two tabs still work.
 
+## Docker
+
+```bash
+docker compose up --build      # then open http://localhost:8501
+docker compose down            # stop the app
+```
+
+Build the database first (see [Getting started](#getting-started)): the container uses `data/rag.duckdb` from your machine.
+
+- **No secret and no data in the image.** The API key is read from `.env` when the container starts (optional: without it, the Evaluation tab still works). The database is mounted read-only.
+- **Models are downloaded once**, at the first question, and kept in the `hf-models` volume.
+- **CPU-only PyTorch**, because the default Linux build ships CUDA for nothing. The image still takes about 3.2 GB on disk.
+- The app runs as a non-root user, and a healthcheck tells Docker whether it responds.
+
+GitHub Actions also builds the image on every push (`docker` job).
+
+## Online demo
+
+Live demo: (link coming soon)
+
+When the database is absent, the app switches to demo mode by itself. The question tab is replaced by "Exemples de réponses", which shows the answers saved during the evaluation, and the Evaluation tab stays available. The demo needs no API key, costs nothing, and does not publish the text of the reports.
+
+Its entry point is `demo/streamlit_app.py`, with a light `demo/requirements.txt` (no PyTorch, no models).
+
 ## Getting started
 
 ```bash
@@ -217,12 +242,15 @@ python -m pytest -q
 
 ```
 .
-├── .github/workflows/tests.yml # runs the tests on GitHub at every push
+├── .github/workflows/tests.yml # runs the tests and builds the Docker image on GitHub at every push
 ├── data/
 │   ├── reports.csv          # list of documents (manifest)
 │   ├── eval_questions.csv   # evaluation set: question, expected answer, PDF page
 │   ├── answers/             # saved model answers, one file per model, effort and re-ranker
 │   └── raw/                 # the PDFs (not in git)
+├── demo/
+│   ├── streamlit_app.py     # entry point of the online demo, runs the real app
+│   └── requirements.txt     # light dependencies, no PyTorch
 ├── src/
 │   ├── config.py            # paths and settings
 │   ├── app_helpers.py       # functions behind the web app, testable without a browser
@@ -250,6 +278,9 @@ python -m pytest -q
 │   ├── test_rerank.py       # fake re-ranker, offline
 │   └── test_retrieval.py
 ├── streamlit_app.py         # web app: ask, evaluation, how it works
+├── Dockerfile               # image of the web app, without key or database
+├── compose.yaml             # port, API key, database and model volume
+├── .dockerignore            # keeps secrets and data out of the build
 ├── .env.example             # template for the API key
 ├── pyproject.toml
 ├── requirements.txt

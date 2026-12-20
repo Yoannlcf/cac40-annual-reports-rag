@@ -39,7 +39,10 @@ def test_saved_run_is_scored_without_api(tmp_path):
     assert rows[0]["juste"] == "✅" and rows[0]["pages citées"] == "155"
 
 
-def test_page_renders_without_key_or_models(monkeypatch):
+def test_page_renders_without_key_or_models(monkeypatch, tmp_path):
+    db = tmp_path / "rag.duckdb"
+    db.touch()                                       # a database exists: live mode
+    monkeypatch.setattr("src.config.DB_PATH", db)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: False)  # ignore a local .env
     at = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
@@ -48,3 +51,14 @@ def test_page_renders_without_key_or_models(monkeypatch):
     assert at.button[0].disabled                     # no question typed yet
     assert any("Pas de clé API" in w.value for w in at.warning)
     assert len(at.metric) == 4                       # evaluation tab, from data/answers/
+
+
+def test_demo_mode_without_database(monkeypatch, tmp_path):
+    monkeypatch.setattr("src.config.DB_PATH", tmp_path / "missing.duckdb")
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: False)
+    at = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    assert not at.exception
+    assert any("Démo en ligne" in i.value for i in at.info)
+    assert not at.button                             # nothing can call the API
+    assert at.success or at.warning                  # a saved answer is shown
+    assert len(at.metric) == 4

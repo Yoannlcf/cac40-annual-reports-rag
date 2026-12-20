@@ -1,0 +1,5 @@
+# Online demo only: the app in demo mode reads saved answers, no models.
+streamlit==1.68.0
+duckdb==2.0.1
+pydantic
+python-dotenv==1.2.4

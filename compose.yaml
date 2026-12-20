@@ -1,0 +1,15 @@
+# docker compose up --build   then open http://localhost:8501
+services:
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env          # ANTHROPIC_API_KEY, read at run time, never in the image
+        required: false     # without it, the Evaluation tab still works
+    volumes:
+      - ./data/rag.duckdb:/app/data/rag.duckdb:ro   # built by the pipeline on the host
+      - hf-models:/models                          # embedding + re-ranking models, downloaded once
+
+volumes:
+  hf-models:

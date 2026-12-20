@@ -21,3 +21,10 @@ jobs:
           python -m pip check
       - name: Run tests (fake models and fake API client, no key needed)
         run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the Docker image (no key, no database inside)
+        run: docker build -t cac40-rag .
