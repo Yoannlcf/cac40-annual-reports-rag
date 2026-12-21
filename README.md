@@ -10,7 +10,7 @@ Ask a question in French about the 2025 annual reports of five CAC 40 companies,
 
 ## Key results
 
-Measured on an evaluation set of 29 questions (26 answerable, 3 traps whose answer is not in the reports):
+Measured on an evaluation set of 29 questions (26 answerable, 3 traps whose answer is not in the reports). Each question is searched in the report of its own company, not in the five at once (see [Evaluation set](#evaluation-set)):
 
 | | |
 |---|---|
@@ -58,7 +58,7 @@ evaluation set ──> retrieval metrics (hit@k, MRR) and answer metrics (correc
 
 ## The problem
 
-A Universal Registration Document (URD) runs to 400-700 pages, and an analyst usually needs one figure from it. Retrieval-augmented generation (RAG) first retrieves the relevant pages, then lets a language model answer using only those pages and cite them.
+A Universal Registration Document (URD) runs to several hundred pages (492 to 936 in this corpus), and an analyst usually needs one figure from it. Retrieval-augmented generation (RAG) first retrieves the relevant pages, then lets a language model answer using only those pages and cite them.
 
 Building that is not the hard part. Proving that the answers are reliable is, so the project includes an evaluation set from the start.
 
@@ -81,6 +81,8 @@ The PDFs are not stored in the repository (size and copyright). The list of docu
 - `source = assisted`: 19 questions, drafted with AI assistance from randomly drawn pages and checked automatically against the page text.
 
 Page numbers are PDF page numbers. When several pages are correct, they are separated by `;`.
+
+**Limit:** every score below is measured inside the report the question is about (its `doc_id`), as in the app when you choose a company. The "all reports" option of the app works, but it has not been measured yet.
 
 ## Retrieval results
 
@@ -264,6 +266,7 @@ python -m pytest -q
 ## Next steps
 
 - Wider re-ranking pool and 8 chunks instead of 6 (q007, q022), query reformulation (q016).
+- Measure the search across the five reports at once, not only inside the right one.
 - A larger evaluation set (target 50 questions) and several runs per setting.
 - Compare a cheaper model (`RAG_LLM_MODEL=claude-haiku-5-5`) on the same questions.
 
@@ -315,3 +318,8 @@ python -m pytest -q
 ├── requirements.txt
 └── requirements-dev.txt
 ```
+
+## Author
+
+**Yoann Lehong Cheffson** – Engineering student at EFREI Paris, looking for a 24-month data engineering apprenticeship from September 2027.
+[Portfolio](https://yoannlcf.github.io) · [GitHub](https://github.com/Yoannlcf)
